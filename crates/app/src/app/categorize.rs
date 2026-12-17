@@ -903,7 +903,7 @@ impl Gyotaku {
                 .child(div().text_size(px(18.)).child(title))
                 .child(div().max_w(px(580.)).text_size(px(14.)).text_color(theme.muted).child(detail))
                 .when(!has_folder, |el| el.child(div().mt_3().text_size(px(12.))
-                    .text_color(theme.muted).child("Uses TYPESAFE_API_KEY from your environment or .env. Your key is never saved in settings."))));
+                    .text_color(theme.muted).child("Add a JEV API key in settings, or use TYPESAFE_API_KEY from your environment or .env."))));
         }
 
         let mut footer = div()

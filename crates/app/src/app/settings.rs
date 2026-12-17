@@ -57,6 +57,7 @@ enum Row {
     Script(usize),
     Threads,
     ClearThumbs,
+    JevKey,
     Shortcut(usize),
 }
 
@@ -71,7 +72,7 @@ impl Settings {
             Row::Clipboard,
         ]);
         rows.extend((0..Script::ALL.len()).map(Row::Script));
-        rows.extend([Row::Threads, Row::ClearThumbs]);
+        rows.extend([Row::Threads, Row::JevKey, Row::ClearThumbs]);
         rows.extend((0..SHORTCUTS.len()).map(Row::Shortcut));
         rows
     }
@@ -278,12 +279,18 @@ impl Gyotaku {
                         }
                         Some(Row::Threads) => self.change_threads(1, cx),
                         Some(Row::ClearThumbs) => self.clear_thumbnails(cx),
+                        Some(Row::JevKey) => self.paste_jev_key(cx),
                         Some(Row::Shortcut(i)) => self.start_recording(i, cx),
                         Some(Row::Folder(_)) | None => {}
                     },
                     Key::Remove => match row {
                         Some(Row::Folder(i)) => self.remove_folder(i, cx),
                         Some(Row::Shortcut(i)) => self.reset_shortcut(i, cx),
+                        Some(Row::JevKey) => {
+                            let mut config = s.config.clone();
+                            config.jev_api_key = None;
+                            self.save(config, cx);
+                        }
                         _ => {}
                     },
                 }
@@ -498,6 +505,21 @@ impl Gyotaku {
             Page::Settings(s) => s.config.clone(),
             _ => Config::load_or_default(),
         }
+    }
+
+    fn paste_jev_key(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            self.flash("copy your JEV API key, then paste it here", cx);
+            return;
+        };
+        let key = text.trim();
+        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
+            self.flash("copy a valid JEV API key without spaces or line breaks", cx);
+            return;
+        }
+        let mut config = self.current_config();
+        config.jev_api_key = Some(key.to_owned());
+        self.save(config, cx);
     }
 
     fn cycle_theme(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -915,6 +937,37 @@ impl Gyotaku {
                                 )),
                         )
                         .child(stepper(config.threads, theme))
+                        .into_any_element()
+                }
+                Row::JevKey => {
+                    list.push(section("categorization"));
+                    let saved = config
+                        .jev_api_key
+                        .as_deref()
+                        .is_some_and(|k| !k.trim().is_empty());
+                    self.row(ix, selected, theme, cx, Key::Enter)
+                        .child(
+                            div().flex_1().flex().flex_col()
+                                .child(if saved { "JEV API key (saved)" } else { "JEV API key" })
+                                .child(div().text_xs().text_color(theme.muted).child(
+                                    if saved {
+                                        "saved as plain text in config.toml; overrides environment and .env"
+                                    } else {
+                                        "copy your key, then click to save it in config.toml as plain text"
+                                    },
+                                )),
+                        )
+                        .when(saved, |r| {
+                            r.child(div().id("remove-jev-key")
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    let mut config = this.current_config();
+                                    config.jev_api_key = None;
+                                    this.save(config, cx);
+                                }))
+                                .child(hint("del", "remove", theme)))
+                        })
+                        .child(hint("enter", if saved { "paste replacement" } else { "paste key" }, theme))
                         .into_any_element()
                 }
                 Row::ClearThumbs => {

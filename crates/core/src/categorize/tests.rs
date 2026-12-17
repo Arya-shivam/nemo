@@ -2,6 +2,15 @@ use super::*;
 use std::io::Write;
 use tempfile::TempDir;
 
+#[test]
+fn saved_jev_key_takes_precedence_over_other_sources() {
+    let config = crate::Config {
+        jev_api_key: Some("  test-saved-key\r\n".into()),
+        ..crate::Config::default()
+    };
+    assert_eq!(api_key_with_config(&config).unwrap(), "test-saved-key");
+}
+
 fn fixture() -> (TempDir, PathBuf, PathBuf, Preview) {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("selected");

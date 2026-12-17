@@ -295,9 +295,18 @@ pub fn inspect(folder: &Path) -> Result<Preview> {
     })
 }
 
-/// Read the environment first, then parse a local `.env` without mutating the
-/// process environment. Neither credentials nor service error bodies are logged.
+/// Use the saved key first, then the environment and a local `.env` without
+/// mutating the process environment. Credentials are never logged.
 pub fn api_key() -> Result<String> {
+    api_key_with_config(&crate::Config::load_or_default())
+}
+
+fn api_key_with_config(config: &crate::Config) -> Result<String> {
+    if let Some(key) = config.jev_api_key.as_deref().map(str::trim)
+        && !key.is_empty()
+    {
+        return Ok(key.to_owned());
+    }
     if let Some(value) = std::env::var_os("TYPESAFE_API_KEY") {
         let value = value
             .into_string()
@@ -307,8 +316,8 @@ pub fn api_key() -> Result<String> {
     }
     let path = std::env::current_dir()?.join(".env");
     let mut found = None;
-    for pair in
-        dotenvy::from_path_iter(path).context("set TYPESAFE_API_KEY or provide it in .env")?
+    for pair in dotenvy::from_path_iter(path)
+        .context("add a JEV API key in settings, set TYPESAFE_API_KEY or provide it in .env")?
     {
         // dotenv parser errors can include the original line, including secrets.
         let (name, value) = pair.map_err(|_| anyhow::anyhow!("could not parse .env"))?;

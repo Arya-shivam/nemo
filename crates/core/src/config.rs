@@ -41,6 +41,9 @@ pub struct Config {
     /// a key away (see `burst`). On unless turned off, and only written then.
     #[serde(skip_serializing_if = "Clone::clone")]
     pub group_similar: bool,
+    /// Optional credential for JEV categorization, set from the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jev_api_key: Option<String>,
     /// Shortcuts changed from their defaults, by name, like
     /// `trash = "ctrl-backspace"`. Only the changed ones are written. Last,
     /// since a table has to come after the plain values.
@@ -58,6 +61,7 @@ impl Default for Config {
             clipboard_folder: None,
             scripts: Vec::new(),
             group_similar: true,
+            jev_api_key: None,
             keys: BTreeMap::new(),
         }
     }
@@ -240,6 +244,7 @@ mod tests {
             clipboard_folder: Some("/c/copied".into()),
             scripts: vec!["devanagari".into()],
             group_similar: false,
+            jev_api_key: Some("test-jev-key".into()),
             keys: BTreeMap::from([("trash".into(), "ctrl-backspace".into())]),
         };
         config.save_to(&path).unwrap();
@@ -249,6 +254,7 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("group_similar = false"), "{text}");
+        assert!(text.contains("jev_api_key = \"test-jev-key\""));
         assert_eq!(Config::load_from(&path).unwrap(), Some(config));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
@@ -259,11 +265,36 @@ mod tests {
         Config::default().save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(
-            !text.contains("keys") && !text.contains("clipboard") && !text.contains("similar"),
+            !text.contains("keys")
+                && !text.contains("clipboard")
+                && !text.contains("similar")
+                && !text.contains("jev_api_key"),
             "{text}"
         );
         // Missing means on.
         assert!(Config::load_from(&path).unwrap().unwrap().group_similar);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn removing_jev_key_preserves_other_settings() {
+        let path = scratch("remove-jev-key");
+        let config = Config {
+            theme: ThemeChoice::Dark,
+            jev_api_key: Some("test-key".into()),
+            keys: BTreeMap::from([("trash".into(), "ctrl-backspace".into())]),
+            ..Config::default()
+        };
+        config.save_to(&path).unwrap();
+        let mut loaded = Config::load_from(&path).unwrap().unwrap();
+        loaded.jev_api_key = None;
+        loaded.save_to(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("jev_api_key"));
+        let loaded = Config::load_from(&path).unwrap().unwrap();
+        assert_eq!(loaded.theme, config.theme);
+        assert_eq!(loaded.keys, config.keys);
+        assert_eq!(loaded.jev_api_key, None);
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
